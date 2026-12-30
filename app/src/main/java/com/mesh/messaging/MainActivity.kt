@@ -42,27 +42,67 @@ class MainActivity : ComponentActivity() {
 fun MeshMessagingApp(meshId: String) {
 
     val context = androidx.compose.ui.platform.LocalContext.current
-    val manager = remember { BluetoothMeshManager(context) }
 
-    val devices = remember { mutableStateListOf<String>() }
-    var status by remember { mutableStateOf("Bluetooth scan বন্ধ") }
-    var scanning by remember { mutableStateOf(false) }
+    val scanner = remember {
+        BluetoothMeshManager(context)
+    }
 
-    fun startBluetoothScan() {
+    val advertiser = remember {
+        MeshAdvertisingManager(context)
+    }
+
+    val devices = remember {
+        mutableStateListOf<String>()
+    }
+
+    var status by remember {
+        mutableStateOf("Mesh বন্ধ")
+    }
+
+    var running by remember {
+        mutableStateOf(false)
+    }
+
+    fun stopMesh() {
+        scanner.stopScan()
+        advertiser.stopAdvertising()
+        running = false
+        status = "Mesh বন্ধ হয়েছে"
+    }
+
+    fun startMesh() {
         devices.clear()
-        status = "কাছাকাছি ডিভাইস খোঁজা হচ্ছে..."
-        scanning = true
+        running = true
+        status = "Mesh চালু হচ্ছে..."
 
-        manager.startScan(
-            onFound = { name, rssi ->
-                val entry = "$name  •  Signal: $rssi dBm"
-                if (entry !in devices) {
-                    devices.add(entry)
-                }
+        advertiser.startAdvertising(
+            onStarted = {
+                status = "Advertising চালু • ডিভাইস খোঁজা হচ্ছে"
+
+                scanner.startScan(
+                    onFound = { address, rssi ->
+                        val entry = "$address • Signal: $rssi dBm"
+                        val index = devices.indexOfFirst {
+                            it.startsWith(address)
+                        }
+
+                        if (index >= 0) {
+                            devices[index] = entry
+                        } else {
+                            devices.add(entry)
+                        }
+                    },
+                    onError = {
+                        status = it
+                        scanner.stopScan()
+                        advertiser.stopAdvertising()
+                        running = false
+                    }
+                )
             },
             onError = {
                 status = it
-                scanning = false
+                running = false
             }
         )
     }
@@ -73,17 +113,18 @@ fun MeshMessagingApp(meshId: String) {
         ) { result ->
 
             if (result.values.all { it }) {
-                startBluetoothScan()
+                startMesh()
             } else {
-                status = "Bluetooth permission দেওয়া হয়নি"
+                status = "প্রয়োজনীয় Bluetooth permission দিন"
             }
         }
 
-    fun requestAndScan() {
+    fun requestPermissionsAndStart() {
         val permissions = if (Build.VERSION.SDK_INT >= 31) {
             arrayOf(
                 Manifest.permission.BLUETOOTH_SCAN,
-                Manifest.permission.BLUETOOTH_CONNECT
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_ADVERTISE
             )
         } else {
             arrayOf(
@@ -96,7 +137,8 @@ fun MeshMessagingApp(meshId: String) {
 
     DisposableEffect(Unit) {
         onDispose {
-            manager.stopScan()
+            scanner.stopScan()
+            advertiser.stopAdvertising()
         }
     }
 
@@ -123,23 +165,24 @@ fun MeshMessagingApp(meshId: String) {
                 color = Color.LightGray
             )
 
-            Spacer(modifier = Modifier.height(30.dp))
+            Spacer(modifier = Modifier.height(25.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = Color(0xFF132437)
                 )
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
                     Text(
                         "YOUR MESH ID",
                         color = Cyan,
                         fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
                         meshId,
@@ -149,16 +192,14 @@ fun MeshMessagingApp(meshId: String) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Button(
                 onClick = {
-                    if (scanning) {
-                        manager.stopScan()
-                        scanning = false
-                        status = "Scan বন্ধ হয়েছে"
+                    if (running) {
+                        stopMesh()
                     } else {
-                        requestAndScan()
+                        requestPermissionsAndStart()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -167,13 +208,13 @@ fun MeshMessagingApp(meshId: String) {
                 )
             ) {
                 Text(
-                    if (scanning) "STOP SCANNING"
-                    else "FIND NEARBY DEVICES",
+                    if (running) "STOP MESH"
+                    else "START MESH",
                     color = DarkBackground
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(15.dp))
 
             Text(
                 status,
@@ -181,10 +222,10 @@ fun MeshMessagingApp(meshId: String) {
                 fontSize = 14.sp
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(15.dp))
 
             Text(
-                "NEARBY DEVICES",
+                "NEARBY MESH DEVICES",
                 color = Cyan,
                 fontWeight = FontWeight.Bold
             )
