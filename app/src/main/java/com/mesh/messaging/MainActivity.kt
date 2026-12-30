@@ -20,17 +20,20 @@ private val DarkBackground = Color(0xFF07111D)
 private val Cyan = Color(0xFF00CFFF)
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val meshId = IdentityManager.getMeshId(this)
+
         setContent {
-            MeshMessagingApp()
+            MeshMessagingApp(meshId)
         }
     }
 }
 
 @Composable
-fun MeshMessagingApp() {
+fun MeshMessagingApp(meshId: String) {
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -73,9 +76,9 @@ fun MeshMessagingApp() {
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Generating ID...",
+                        text = meshId,
                         color = Color.White,
-                        fontSize = 19.sp
+                        fontSize = 14.sp
                     )
                 }
             }
@@ -89,7 +92,10 @@ fun MeshMessagingApp() {
                     containerColor = Cyan
                 )
             ) {
-                Text("FIND NEARBY DEVICES", color = DarkBackground)
+                Text(
+                    "FIND NEARBY DEVICES",
+                    color = DarkBackground
+                )
             }
 
             Spacer(modifier = Modifier.height(15.dp))
@@ -104,7 +110,7 @@ fun MeshMessagingApp() {
             Spacer(modifier = Modifier.weight(1f))
 
             Text(
-                text = "No internet or SIM required for mesh communication",
+                text = "No internet or SIM required",
                 color = Color.Gray,
                 fontSize = 12.sp
             )
