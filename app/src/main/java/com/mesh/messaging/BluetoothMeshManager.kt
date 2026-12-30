@@ -1,22 +1,24 @@
 
 package com.mesh.messaging
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 
 class BluetoothMeshManager(context: Context) {
 
-    private val appContext = context.applicationContext
+    private val adapter =
+        context.applicationContext
+            .getSystemService(BluetoothManager::class.java)
+            ?.adapter
 
-    private val scanner = appContext
-        .getSystemService(BluetoothManager::class.java)
-        ?.adapter
-        ?.bluetoothLeScanner
+    private val scanner
+        get() = adapter?.bluetoothLeScanner
 
     private var scanCallback: ScanCallback? = null
 
@@ -25,21 +27,22 @@ class BluetoothMeshManager(context: Context) {
         onFound: (String, Int) -> Unit,
         onError: (String) -> Unit
     ) {
-        if (appContext.checkSelfPermission(
-                android.Manifest.permission.BLUETOOTH_SCAN
-            ) != PackageManager.PERMISSION_GRANTED &&
-            Build.VERSION.SDK_INT >= 31
-        ) {
-            onError("Bluetooth scan permission is required")
-            return
-        }
+        val bleScanner = scanner
 
-        if (scanner == null) {
-            onError("Bluetooth is unavailable or switched off")
+        if (bleScanner == null) {
+            onError("Bluetooth scanner unavailable")
             return
         }
 
         stopScan()
+
+        val filter = ScanFilter.Builder()
+            .setServiceUuid(MeshAdvertisingManager.SERVICE_UUID)
+            .build()
+
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
 
         val callback = object : ScanCallback() {
 
@@ -47,25 +50,29 @@ class BluetoothMeshManager(context: Context) {
                 callbackType: Int,
                 result: ScanResult
             ) {
-                val name = result.scanRecord?.deviceName
-                    ?: "Nearby mesh device"
-
-                onFound(name, result.rssi)
+                onFound(
+                    result.device.address,
+                    result.rssi
+                )
             }
 
             override fun onScanFailed(errorCode: Int) {
-                onError("Bluetooth scan failed: $errorCode")
+                onError("BLE scan failed: $errorCode")
             }
         }
 
         scanCallback = callback
 
         try {
-            scanner.startScan(callback)
+            bleScanner.startScan(
+                listOf(filter),
+                settings,
+                callback
+            )
         } catch (e: SecurityException) {
             onError("Bluetooth permission denied")
         } catch (e: Exception) {
-            onError("Could not start Bluetooth scan")
+            onError("Could not start BLE scan")
         }
     }
 
@@ -75,7 +82,6 @@ class BluetoothMeshManager(context: Context) {
             scanCallback?.let {
                 scanner?.stopScan(it)
             }
-        } catch (_: SecurityException) {
         } catch (_: Exception) {
         }
 
